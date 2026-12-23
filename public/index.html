@@ -1,0 +1,2186 @@
+<!DOCTYPE html>
+<html lang="th" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบเว็บไซต์เพื่อการรายงานท่อประปาแตก การประปาส่วนภูมิภาคสาขาลพบุรี</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Prompt & Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- MQTT.js for Real-time WSS Telemetry -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            water: {
+              50: '#F4F8FC',
+              100: '#E6F0FA',
+              200: '#CEE2F5',
+              300: '#A5CBEB',
+              400: '#5DA3DC',
+              500: '#0073C6',
+              600: '#005A9C',
+              700: '#00477D',
+              800: '#0B355C',
+              900: '#0B2545',
+            },
+            ink: {
+              primary: '#0C2340',
+              secondary: '#335275',
+              muted: '#637E9C',
+            },
+            line: {
+              soft: '#DCE8F4',
+              medium: '#C3D7EB',
+            }
+          },
+          fontFamily: {
+            prompt: ['Prompt', 'sans-serif'],
+            sarabun: ['Sarabun', 'sans-serif'],
+          },
+          boxShadow: {
+            civic: '0 2px 12px -4px rgba(12, 35, 64, 0.06), 0 1px 3px -1px rgba(12, 35, 64, 0.04)',
+            'civic-hover': '0 10px 24px -8px rgba(0, 90, 156, 0.14), 0 2px 6px -2px rgba(12, 35, 64, 0.06)',
+            'civic-modal': '0 24px 48px -12px rgba(11, 37, 69, 0.24)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --surface-base: #F4F8FC;
+      --surface-card: #FFFFFF;
+      --border-soft: #DCE8F4;
+      --brand-primary: #005A9C;
+      --brand-hover: #00477D;
+    }
+
+    body {
+      font-family: 'Prompt', sans-serif;
+      background-color: var(--surface-base);
+      color: #0C2340;
+    }
+
+    /* Unified Cool Water Photographic Grade for all Unsplash Photos */
+    .photo-toned {
+      filter: saturate(0.84) contrast(1.03) brightness(0.99);
+      transition: transform 0.35s ease, filter 0.35s ease;
+    }
+    .group:hover .photo-toned {
+      filter: saturate(0.94) contrast(1.04) brightness(1.01);
+    }
+    .photo-wash {
+      background: linear-gradient(180deg, rgba(0, 90, 156, 0.08) 0%, rgba(11, 37, 69, 0.22) 100%);
+      pointer-events: none;
+    }
+
+    /* Leaflet Harmonization */
+    .leaflet-container {
+      background: #EEF4FA;
+      font-family: 'Prompt', sans-serif;
+    }
+    .map-toned .leaflet-tile-pane {
+      filter: saturate(0.76) contrast(1.02) brightness(1.01);
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      border: 1px solid #DCE8F4;
+      box-shadow: 0 8px 20px -6px rgba(11, 37, 69, 0.16);
+      color: #0C2340;
+    }
+    .leaflet-popup-tip {
+      background: #FFFFFF;
+    }
+    .leaflet-control-zoom a {
+      color: #005A9C !important;
+      border-color: #DCE8F4 !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(244, 248, 252, 0.85) !important;
+      color: #637E9C !important;
+      font-size: 10px !important;
+    }
+
+    /* Subtle Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F8FC;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C3D7EB;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8EB6DB;
+    }
+  </style>
+</head>
+<body class="bg-water-50 text-ink-primary antialiased min-h-screen flex flex-col selection:bg-water-200 selection:text-water-900">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-line-soft">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between py-3.5 gap-4">
+
+        <!-- Brand Identity -->
+        <div class="flex items-center space-x-3.5 min-w-0">
+          <div class="w-11 h-11 rounded-xl bg-water-600 flex items-center justify-center text-white shrink-0 shadow-sm">
+            <i data-lucide="droplets" class="w-6 h-6 stroke-[2]"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center space-x-2">
+              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-water-100 text-water-700 border border-water-200 truncate">
+                ระบบรายงานท่อประปาแตก
+              </span>
+              <span class="hidden sm:inline-block text-[11px] text-ink-muted">พื้นที่บริการ 7 ตำบล</span>
+            </div>
+            <h1 class="text-base sm:text-lg font-semibold text-ink-primary tracking-tight truncate mt-0.5">
+              การประปาส่วนภูมิภาคสาขาลพบุรี
+            </h1>
+          </div>
+        </div>
+
+        <!-- Unified Mode Switcher -->
+        <div class="flex items-center bg-water-50 p-1 rounded-xl border border-line-soft shrink-0">
+          <button id="btn-mode-user" onclick="switchMode('user')" class="flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 bg-water-600 text-white shadow-sm">
+            <i data-lucide="user" class="w-4 h-4"></i>
+            <span>มุมมองประชาชน</span>
+          </button>
+          <button id="btn-mode-admin" onclick="switchMode('admin')" class="flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 text-ink-secondary hover:text-ink-primary">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>มุมมองเจ้าหน้าที่</span>
+            <span id="nav-pending-badge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold bg-water-100 text-water-700">2</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Sticky Sub-navigation for User Mode -->
+    <div id="user-subnav" class="border-t border-line-soft/70 bg-water-50/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between py-2 overflow-x-auto gap-4">
+        <nav class="flex items-center space-x-1 sm:space-x-2 text-xs font-medium text-ink-secondary shrink-0">
+          <a href="#report-section" class="px-3 py-1.5 rounded-lg hover:bg-white hover:text-water-600 transition-colors flex items-center space-x-1.5">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-water-500"></i>
+            <span>แจ้งจุดท่อประปาแตก</span>
+          </a>
+          <a href="#track-section" class="px-3 py-1.5 rounded-lg hover:bg-white hover:text-water-600 transition-colors flex items-center space-x-1.5">
+            <i data-lucide="activity" class="w-3.5 h-3.5 text-water-500"></i>
+            <span>ติดตามสถานะงานซ่อม</span>
+          </a>
+          <a href="#announce-section" class="px-3 py-1.5 rounded-lg hover:bg-white hover:text-water-600 transition-colors flex items-center space-x-1.5">
+            <i data-lucide="megaphone" class="w-3.5 h-3.5 text-water-500"></i>
+            <span>ประกาศหยุดจ่ายน้ำ</span>
+          </a>
+        </nav>
+        <div class="hidden md:flex items-center space-x-2 text-xs text-ink-muted shrink-0">
+          <i data-lucide="phone" class="w-3.5 h-3.5 text-water-600"></i>
+          <span>สายด่วนแจ้งเหตุ 1662 หรือ 036-411-536 ตลอด 24 ชั่วโมง</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- HARMONIZED NOTIFICATION TOAST -->
+  <div id="notification-toast" class="hidden fixed bottom-6 right-6 z-50 max-w-md w-[calc(100%-3rem)] bg-white border border-line-medium rounded-2xl p-4 shadow-civic-modal transition-all duration-300">
+    <div class="flex items-start space-x-3.5">
+      <div class="w-10 h-10 rounded-xl bg-[#EAF7F5] border border-[#BBE5DF] flex items-center justify-center text-[#11695E] shrink-0">
+        <i data-lucide="bell-ring" class="w-5 h-5"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <span id="toast-label" class="text-[11px] font-semibold text-water-700 tracking-wide">ระบบแจ้งเตือนอัตโนมัติผ่านไลน์</span>
+          <span class="text-[10px] text-ink-muted">เมื่อสักครู่</span>
+        </div>
+        <p id="toast-message" class="text-sm font-medium text-ink-primary mt-1 leading-snug">ส่งข้อมูลรายงานพร้อมพิกัดแผนที่เรียบร้อยแล้ว</p>
+        <p id="toast-subtext" class="text-xs text-ink-muted mt-0.5">ส่งตรงไปยังกลุ่มหน่วยบริการควบคุมน้ำสูญเสีย</p>
+      </div>
+      <button onclick="hideToast()" class="text-ink-muted hover:text-ink-primary p-1 rounded-lg hover:bg-water-50">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: PUBLIC USER MODE                                  -->
+  <!-- ========================================================= -->
+  <main id="view-user" class="flex-1">
+
+    <!-- HERO SECTION: Clean Monochromatic Deep Water Gradient -->
+    <section class="relative bg-gradient-to-br from-water-900 via-water-700 to-water-600 text-white overflow-hidden">
+      <div class="absolute inset-0 opacity-20">
+        <img src="https://images.unsplash.com/photo-1548839140-29a749e1bc4e?auto=format&fit=crop&w=1400&q=80" alt="ผิวน้ำประปาสะอาดบริสุทธิ์" class="w-full h-full object-cover photo-toned">
+      </div>
+      <div class="absolute inset-0 bg-gradient-to-r from-water-900/90 via-water-800/75 to-water-700/60"></div>
+
+      <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-8 space-y-5">
+            <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-xs font-medium text-water-100">
+              <span class="w-2 h-2 rounded-full bg-water-300"></span>
+              <span>ศูนย์รับแจ้งเหตุและลดน้ำสูญเสียออนไลน์ ตลอด 24 ชั่วโมง</span>
+            </div>
+
+            <h2 class="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-snug text-white">
+              แจ้งจุดท่อประปาแตกและน้ำรั่วซึม<br>
+              <span class="text-water-200 font-medium">ระบุพิกัดแม่นยำ รวดเร็ว ไม่ต้องลงทะเบียน</span>
+            </h2>
+
+            <p class="text-water-100/90 text-sm sm:text-base max-w-2xl font-sarabun leading-relaxed">
+              ร่วมดูแลทรัพยากรน้ำสะอาดในเขตอำเภอเมืองลพบุรี เพียงปักหมุดตำแหน่งจุดเกิดเหตุและแนบภาพถ่าย ระบบจะส่งข้อมูลถึงทีมช่างการประปาส่วนภูมิภาคสาขาลพบุรีทันที พร้อมรหัสติดตามสถานะงานซ่อมทุกขั้นตอน
+            </p>
+
+            <div class="pt-1 flex flex-wrap items-center gap-3">
+              <a href="#report-section" class="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-white text-water-700 font-semibold text-sm hover:bg-water-50 shadow-civic transition-all">
+                <i data-lucide="map-pin" class="w-4 h-4 text-water-600"></i>
+                <span>เริ่มแจ้งเหตุท่อแตก</span>
+              </a>
+              <a href="#track-section" class="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium text-sm border border-white/25 transition-all">
+                <i data-lucide="search" class="w-4 h-4 text-water-200"></i>
+                <span>ตรวจสอบสถานะงานซ่อม</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Cohesive Emergency & Coverage Summary Card -->
+          <div class="lg:col-span-4">
+            <div class="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/20 space-y-4">
+              <div class="flex items-center justify-between border-b border-white/15 pb-3">
+                <div class="flex items-center space-x-2 text-sm font-semibold text-white">
+                  <i data-lucide="phone-call" class="w-4 h-4 text-water-200"></i>
+                  <span>ช่องทางติดต่อเร่งด่วน</span>
+                </div>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15 text-water-100">เปิดบริการทุกวัน</span>
+              </div>
+              <div class="space-y-1">
+                <div class="text-2xl sm:text-3xl font-bold text-white tracking-wide">1662</div>
+                <div class="text-xs text-water-200">สายด่วนการประปาส่วนภูมิภาค หรือ โทรศัพท์สาขาลพบุรี 036-411-536</div>
+              </div>
+              <div class="pt-3 border-t border-white/15 text-xs text-water-100/90 font-sarabun leading-relaxed">
+                ครอบคลุมพื้นที่บริการ 7 ตำบล ได้แก่ ทะเลชุบศร เขาสามยอด นิคมสร้างตนเอง ท่าแค ถนนใหญ่ เขาพระงาม และท่าศาลา
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1: REPORT BROKEN PIPE FORM & INTERACTIVE MAP -->
+    <section id="report-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 scroll-mt-28">
+      <div class="mb-7 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <span class="inline-block text-[11px] font-semibold text-water-700 bg-water-100 border border-water-200 px-3 py-1 rounded-full">
+            ส่วนที่ 1 แจ้งเหตุชำรุด
+          </span>
+          <h3 class="text-2xl font-bold text-ink-primary mt-2">แบบฟอร์มรายงานท่อประปาแตก</h3>
+          <p class="text-sm text-ink-muted mt-0.5">กรอกรายละเอียด แนบภาพถ่ายความเสียหาย และคลิกปักหมุดบนแผนที่ด้านขวา</p>
+        </div>
+        <div class="text-xs text-ink-muted flex items-center space-x-1.5">
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-water-600"></i>
+          <span>ใช้งานได้ทันทีโดยไม่ต้องสมัครสมาชิก</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+
+        <!-- Left: Reporting Form Card -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-line-soft shadow-civic p-6 sm:p-8">
+          <form id="incident-form" onsubmit="handleFormSubmit(event)" class="space-y-6">
+
+            <!-- Severity Selector -->
+            <div>
+              <label class="block text-sm font-semibold text-ink-primary mb-2.5">ระดับความรุนแรงของความเสียหาย</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+
+                <label class="relative flex flex-col items-start p-3.5 rounded-xl border border-line-soft bg-water-50/40 cursor-pointer hover:border-water-400 transition-all">
+                  <input type="radio" name="severity" value="น้ำรั่วซึม" checked class="peer sr-only">
+                  <div class="flex items-center space-x-2 mb-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#2B82C9]"></span>
+                    <span class="text-sm font-semibold text-ink-primary">น้ำรั่วซึม</span>
+                  </div>
+                  <span class="text-xs text-ink-muted font-sarabun">น้ำซึมบริเวณมิเตอร์หรือท่อแยกหน้าบ้าน</span>
+                  <div class="absolute inset-0 rounded-xl border-2 border-water-600 bg-water-100/20 pointer-events-none hidden peer-checked:block"></div>
+                </label>
+
+                <label class="relative flex flex-col items-start p-3.5 rounded-xl border border-line-soft bg-water-50/40 cursor-pointer hover:border-water-400 transition-all">
+                  <input type="radio" name="severity" value="ท่อแตกพุ่งแรง" class="peer sr-only">
+                  <div class="flex items-center space-x-2 mb-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#B87324]"></span>
+                    <span class="text-sm font-semibold text-ink-primary">ท่อแตกพุ่งแรง</span>
+                  </div>
+                  <span class="text-xs text-ink-muted font-sarabun">น้ำไหลแรงขึ้นผิวถนนหรือท่วมขัง</span>
+                  <div class="absolute inset-0 rounded-xl border-2 border-water-600 bg-water-100/20 pointer-events-none hidden peer-checked:block"></div>
+                </label>
+
+                <label class="relative flex flex-col items-start p-3.5 rounded-xl border border-line-soft bg-water-50/40 cursor-pointer hover:border-water-400 transition-all">
+                  <input type="radio" name="severity" value="ท่อเมนหลักแตก" class="peer sr-only">
+                  <div class="flex items-center space-x-2 mb-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#A83B4A]"></span>
+                    <span class="text-sm font-semibold text-ink-primary">ท่อเมนหลักแตก</span>
+                  </div>
+                  <span class="text-xs text-ink-muted font-sarabun">ท่อขนาดใหญ่ชำรุดกระทบผู้ใช้น้ำวงกว้าง</span>
+                  <div class="absolute inset-0 rounded-xl border-2 border-water-600 bg-water-100/20 pointer-events-none hidden peer-checked:block"></div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- Subdistrict & Coordinates -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+              <div class="sm:col-span-6">
+                <label for="subdistrict" class="block text-sm font-semibold text-ink-primary mb-1.5">พื้นที่ตำบลที่เกิดเหตุ</label>
+                <select id="subdistrict" required onchange="panToSubdistrict(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-line-medium bg-white text-ink-primary text-sm focus:outline-none focus:ring-2 focus:ring-water-500/30 focus:border-water-600">
+                  <option value="ตำบลทะเลชุบศร">ตำบลทะเลชุบศร</option>
+                  <option value="ตำบลเขาสามยอด">ตำบลเขาสามยอด</option>
+                  <option value="ตำบลนิคมสร้างตนเอง">ตำบลนิคมสร้างตนเอง</option>
+                  <option value="ตำบลท่าแค">ตำบลท่าแค</option>
+                  <option value="ตำบลถนนใหญ่">ตำบลถนนใหญ่</option>
+                  <option value="ตำบลเขาพระงาม">ตำบลเขาพระงาม</option>
+                  <option value="ตำบลท่าศาลา">ตำบลท่าศาลา</option>
+                </select>
+              </div>
+              <div class="sm:col-span-3">
+                <label for="input-lat" class="block text-sm font-semibold text-ink-primary mb-1.5">ละติจูด</label>
+                <input type="text" id="input-lat" value="14.79950" readonly class="w-full px-3 py-2.5 rounded-xl bg-water-50 border border-line-soft text-ink-secondary text-xs font-mono">
+              </div>
+              <div class="sm:col-span-3">
+                <label for="input-lng" class="block text-sm font-semibold text-ink-primary mb-1.5">ลองจิจูด</label>
+                <input type="text" id="input-lng" value="100.65340" readonly class="w-full px-3 py-2.5 rounded-xl bg-water-50 border border-line-soft text-ink-secondary text-xs font-mono">
+              </div>
+            </div>
+
+            <!-- Landmark Detail -->
+            <div>
+              <label for="landmark" class="block text-sm font-semibold text-ink-primary mb-1.5">จุดสังเกตและรายละเอียดสถานที่</label>
+              <input type="text" id="landmark" required placeholder="ระบุสถานที่ใกล้เคียง เช่น หน้าประตูวิทยาลัยเทคนิคลพบุรี หรือ ซอยตรงข้ามวัดเสาธงทอง" class="w-full px-4 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-water-500/30 focus:border-water-600">
+            </div>
+
+            <!-- Symptom Description (reports.description) -->
+            <div>
+              <label for="incident-description" class="block text-sm font-semibold text-ink-primary mb-1.5">ลักษณะอาการท่อประปาแตก <span class="text-xs font-normal text-ink-muted">(ไม่บังคับ)</span></label>
+              <textarea id="incident-description" rows="2" placeholder="เช่น มีน้ำซึมท่วมผิวถนน หรือท่อแตกบริเวณข้อต่อหน้าบ้าน" class="w-full px-4 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-water-500/30 focus:border-water-600"></textarea>
+            </div>
+
+            <!-- Photo Upload + Unsplash Curated Presets -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <label class="block text-sm font-semibold text-ink-primary">ภาพถ่ายจุดเกิดเหตุ</label>
+                <label for="file-upload" class="cursor-pointer inline-flex items-center space-x-1.5 text-xs font-semibold text-water-600 hover:text-water-700 bg-water-50 hover:bg-water-100 px-3 py-1.5 rounded-lg border border-water-200 transition-colors">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  <span>อัปโหลดภาพจากเครื่อง</span>
+                  <input id="file-upload" type="file" accept="image/*" onchange="handleLocalPhotoUpload(event)" class="hidden">
+                </label>
+              </div>
+
+              <!-- Active Preview Banner -->
+              <div class="flex items-center space-x-4 p-3 rounded-xl bg-water-50/70 border border-line-soft">
+                <div class="relative w-24 h-16 rounded-lg overflow-hidden shrink-0 border border-line-medium bg-water-100">
+                  <img id="active-photo-preview" src="https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=800&q=80" alt="ตัวอย่างภาพที่เลือก" class="w-full h-full object-cover photo-toned">
+                  <div class="absolute inset-0 photo-wash"></div>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-semibold text-ink-primary" id="active-photo-label">ภาพตัวอย่างที่เลือก: น้ำพุ่งแรงบนผิวถนน</div>
+                  <p class="text-[11px] text-ink-muted mt-0.5 font-sarabun">สามารถกดปุ่มอัปโหลดภาพจริงจากอุปกรณ์ หรือเลือกภาพตัวอย่างด้านล่างเพื่อทดสอบระบบ</p>
+                </div>
+              </div>
+
+              <!-- Curated Unsplash Presets -->
+              <div class="grid grid-cols-3 gap-3">
+                <button type="button" onclick="selectSampleImage('https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=800&q=80', 'น้ำพุ่งแรงบนผิวถนน', this)" class="sample-img-card group relative rounded-xl overflow-hidden border-2 border-water-600 text-left transition-all">
+                  <img src="https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=400&q=80" alt="ท่อน้ำแตกพุ่งแรง" class="w-full h-20 object-cover photo-toned">
+                  <div class="absolute inset-0 photo-wash"></div>
+                  <span class="absolute bottom-1.5 left-1.5 bg-water-900/75 text-white text-[10px] font-medium px-2 py-0.5 rounded-md">น้ำพุ่งแรง</span>
+                </button>
+
+                <button type="button" onclick="selectSampleImage('https://images.unsplash.com/photo-1518241353330-0f7941c2d9b5?auto=format&fit=crop&w=800&q=80', 'น้ำรั่วซึมบนผิวถนน', this)" class="sample-img-card group relative rounded-xl overflow-hidden border-2 border-transparent opacity-80 hover:opacity-100 text-left transition-all">
+                  <img src="https://images.unsplash.com/photo-1518241353330-0f7941c2d9b5?auto=format&fit=crop&w=400&q=80" alt="น้ำรั่วซึมบนผิวถนน" class="w-full h-20 object-cover photo-toned">
+                  <div class="absolute inset-0 photo-wash"></div>
+                  <span class="absolute bottom-1.5 left-1.5 bg-water-900/75 text-white text-[10px] font-medium px-2 py-0.5 rounded-md">น้ำรั่วซึมถนน</span>
+                </button>
+
+                <button type="button" onclick="selectSampleImage('https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=800&q=80', 'วาล์วและท่อเมนประปา', this)" class="sample-img-card group relative rounded-xl overflow-hidden border-2 border-transparent opacity-80 hover:opacity-100 text-left transition-all">
+                  <img src="https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=400&q=80" alt="วาล์วและท่อเมนประปา" class="w-full h-20 object-cover photo-toned">
+                  <div class="absolute inset-0 photo-wash"></div>
+                  <span class="absolute bottom-1.5 left-1.5 bg-water-900/75 text-white text-[10px] font-medium px-2 py-0.5 rounded-md">วาล์วท่อเมน</span>
+                </button>
+              </div>
+              <input type="hidden" id="selected-image-url" value="https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=800&q=80">
+            </div>
+
+            <!-- Reporter Phone -->
+            <div>
+              <label for="reporter-phone" class="block text-sm font-semibold text-ink-primary mb-1.5">หมายเลขโทรศัพท์ผู้แจ้งเหตุ</label>
+              <input type="tel" id="reporter-phone" placeholder="081-234-5678 สำหรับกรณีเจ้าหน้าที่สอบถามเส้นทางเพิ่มเติม" class="w-full px-4 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-water-500/30 focus:border-water-600">
+            </div>
+
+            <!-- Primary Submit CTA -->
+            <button type="submit" class="w-full py-3.5 px-6 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-sm shadow-civic hover:shadow-civic-hover transition-all flex items-center justify-center space-x-2">
+              <i data-lucide="send" class="w-4 h-4"></i>
+              <span>ส่งข้อมูลรายงานท่อประปาแตก</span>
+            </button>
+
+          </form>
+        </div>
+
+        <!-- Right: Interactive Minimalist Map & Field Team Card -->
+        <div class="lg:col-span-5 space-y-6">
+
+          <!-- Map Container Card -->
+          <div class="bg-white rounded-2xl border border-line-soft shadow-civic p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-semibold text-ink-primary flex items-center space-x-1.5">
+                  <i data-lucide="crosshair" class="w-4 h-4 text-water-600"></i>
+                  <span>ปักหมุดพิกัดจุดเกิดเหตุบนแผนที่</span>
+                </h4>
+                <p class="text-xs text-ink-muted mt-0.5">คลิกหรือลากหมุดไปยังจุดที่พบน้ำรั่วไหล</p>
+              </div>
+              <div class="flex items-center space-x-1.5 shrink-0">
+                <div class="inline-flex rounded-lg bg-water-50 p-0.5 border border-line-soft text-[11px] font-medium">
+                  <button type="button" id="user-layer-street" onclick="setMapStyle('user', 'street')" class="px-2.5 py-1 rounded-md bg-water-600 text-white transition-colors">ถนน</button>
+                  <button type="button" id="user-layer-sat" onclick="setMapStyle('user', 'satellite')" class="px-2.5 py-1 rounded-md text-ink-secondary hover:text-ink-primary transition-colors">ดาวเทียม</button>
+                </div>
+                <button type="button" onclick="locateUserPosition()" class="px-2.5 py-1.5 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 text-xs font-semibold border border-water-200 flex items-center space-x-1 transition-colors">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+                  <span>ตำแหน่งปัจจุบัน</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="user-map" class="map-toned w-full h-[360px] rounded-xl border border-line-soft z-10 overflow-hidden"></div>
+
+            <div class="bg-water-50 rounded-xl p-3 border border-line-soft text-xs text-ink-secondary flex items-start space-x-2.5 font-sarabun">
+              <i data-lucide="info" class="w-4 h-4 text-water-600 shrink-0 mt-0.5"></i>
+              <span>พิกัดละติจูดและลองจิจูดจะถูกส่งตรงไปยังอุปกรณ์ของทีมช่าง เพื่อเข้าถึงจุดซ่อมแซมได้อย่างแม่นยำ</span>
+            </div>
+          </div>
+
+          <!-- Harmonized Field Team Visual Card -->
+          <div class="group relative rounded-2xl overflow-hidden border border-line-soft shadow-civic h-52">
+            <img src="https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80" alt="ทีมช่างซ่อมบำรุงท่อประปาภาคสนาม" class="w-full h-full object-cover photo-toned group-hover:scale-105">
+            <div class="absolute inset-0 bg-gradient-to-t from-water-900/90 via-water-800/40 to-water-600/15"></div>
+            <div class="absolute inset-0 p-5 flex flex-col justify-end text-white">
+              <span class="text-[11px] font-medium text-water-200">ฝ่ายบริการและควบคุมน้ำสูญเสีย</span>
+              <h4 class="text-base font-semibold mt-0.5">ทีมช่างภาคสนามพร้อมออกปฏิบัติการ</h4>
+              <p class="text-xs text-water-100/85 font-sarabun mt-1">ประสานงานซ่อมแซมท่อประปาอย่างเป็นระบบเพื่อลดการสูญเสียน้ำสะอาด</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: TRACKING STATUS WITH ALL 4 WORKFLOW STEPS -->
+    <section id="track-section" class="bg-white border-y border-line-soft py-12 scroll-mt-24">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+
+        <div class="text-center space-y-2">
+          <span class="inline-block text-[11px] font-semibold text-water-700 bg-water-100 border border-water-200 px-3 py-1 rounded-full">
+            ส่วนที่ 2 ติดตามความคืบหน้า
+          </span>
+          <h3 class="text-2xl font-bold text-ink-primary">ตรวจสอบสถานะการซ่อมแซมท่อประปา</h3>
+          <p class="text-sm text-ink-muted">กรอกรหัสการแจ้งเรื่องหรือคลิกเลือกรหัสตัวอย่างด้านล่างเพื่อดูสถานะปัจจุบัน</p>
+        </div>
+
+        <!-- Search Input Bar -->
+        <div class="bg-water-50 p-2.5 rounded-2xl border border-line-soft flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="ticket" class="w-4 h-4 text-ink-muted absolute left-4 top-3.5"></i>
+            <input type="text" id="track-code-input" value="LB-2569-0012" placeholder="ระบุรหัสการแจ้งเรื่อง เช่น LB-2569-0012" class="w-full pl-11 pr-4 py-2.5 rounded-xl bg-white border border-line-medium text-sm font-mono uppercase text-ink-primary focus:outline-none focus:ring-2 focus:ring-water-500/30 focus:border-water-600">
+          </div>
+          <button onclick="trackReportStatus()" class="px-6 py-2.5 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-sm transition-colors flex items-center justify-center space-x-2">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>ค้นหาสถานะ</span>
+          </button>
+        </div>
+
+        <!-- Quick Sample Ticket Chips -->
+        <div class="flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span class="text-ink-muted">รหัสตัวอย่าง:</span>
+          <button onclick="quickTrack('LB-2569-0012')" class="px-2.5 py-1 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 border border-line-soft font-mono transition-colors">LB-2569-0012</button>
+          <button onclick="quickTrack('LB-2569-0013')" class="px-2.5 py-1 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 border border-line-soft font-mono transition-colors">LB-2569-0013</button>
+          <button onclick="quickTrack('LB-2569-0014')" class="px-2.5 py-1 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 border border-line-soft font-mono transition-colors">LB-2569-0014</button>
+          <button onclick="quickTrack('LB-2569-0016')" class="px-2.5 py-1 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 border border-line-soft font-mono transition-colors">LB-2569-0016</button>
+        </div>
+
+        <!-- Tracking Result Card -->
+        <div id="track-result-card" class="bg-water-50/50 rounded-2xl p-6 sm:p-8 border border-line-soft shadow-civic space-y-6">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+      </div>
+    </section>
+
+    <!-- SECTION 3: WATER SHUTDOWN ANNOUNCEMENTS -->
+    <section id="announce-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 scroll-mt-24">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+        <div>
+          <span class="inline-block text-[11px] font-semibold text-water-700 bg-water-100 border border-water-200 px-3 py-1 rounded-full">
+            ส่วนที่ 3 ข่าวสารบริการผู้ใช้น้ำ
+          </span>
+          <h3 class="text-2xl font-bold text-ink-primary mt-2">ประกาศหยุดจ่ายน้ำชั่วคราวเพื่อซ่อมบำรุง</h3>
+          <p class="text-sm text-ink-muted mt-0.5">แจ้งเตือนพื้นที่ผลกระทบและกำหนดการเปิดจ่ายน้ำคืนสู่ภาวะปกติ</p>
+        </div>
+        <span id="announcement-count-label" class="text-xs font-medium text-ink-muted">แสดงทั้งหมด 3 ประกาศ</span>
+      </div>
+
+      <div id="announcements-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: STAFF / ADMIN DASHBOARD MODE                      -->
+  <!-- ========================================================= -->
+  <main id="view-admin" class="hidden flex-1 py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+
+      <!-- Admin Control Header -->
+      <div class="bg-white rounded-2xl border border-line-soft shadow-civic p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-water-100 text-water-700 border border-water-200">
+              ระบบบริหารจัดการสำหรับผู้ดูแลระบบ
+            </span>
+            <span id="db-status-pill" class="inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEF4FA] text-[#2C5282] border border-[#C5D9ED]">
+              <span id="db-status-dot" class="w-2 h-2 rounded-full bg-[#2B82C9]"></span>
+              <span id="db-status-text">กำลังตรวจสอบฐานข้อมูล</span>
+            </span>
+            <span id="cloud-status-pill" class="inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEF4FA] text-[#2C5282] border border-[#C5D9ED]">
+              <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-[#2B82C9]"></span>
+              <span id="cloud-status-text">กำลังเชื่อมต่อระบบคลาวด์</span>
+            </span>
+            <span id="staff-user-pill" class="hidden inline-flex items-center space-x-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-water-50 text-water-800 border border-water-200">
+              <i data-lucide="user-check" class="w-3 h-3 text-water-600"></i>
+              <span id="staff-user-label">admin_lopburi</span>
+            </span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-ink-primary mt-1">กระดานควบคุมและติดตามงานซ่อมบำรุง</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="openAnnouncementModal()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-water-50 text-water-700 font-semibold text-xs border border-water-200 flex items-center space-x-1.5 transition-colors">
+            <i data-lucide="megaphone" class="w-4 h-4"></i>
+            <span>เพิ่มประกาศหยุดจ่ายน้ำ</span>
+          </button>
+          <button onclick="triggerSimulatedReport()" class="px-4 py-2.5 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-xs shadow-civic flex items-center space-x-1.5 transition-colors">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>จำลองรับแจ้งเหตุใหม่</span>
+          </button>
+          <button onclick="logoutStaff()" class="px-3.5 py-2.5 rounded-xl bg-[#F7F2F4] hover:bg-[#EFE5E9] text-[#7D4353] font-semibold text-xs border border-[#E4D1D7] flex items-center space-x-1.5 transition-colors">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span>ออกจากระบบ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 Harmonized KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+
+        <div class="bg-white p-4 rounded-2xl border border-line-soft shadow-civic space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-ink-muted">รายงานทั้งหมด</span>
+            <div class="w-8 h-8 rounded-lg bg-water-100 text-water-700 flex items-center justify-center">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div id="stat-total" class="text-2xl font-bold text-ink-primary">0 จุด</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-line-soft shadow-civic space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-ink-muted">รอรับเรื่อง</span>
+            <div class="w-8 h-8 rounded-lg bg-[#EEF4FA] text-[#2C5282] flex items-center justify-center">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div id="stat-pending" class="text-2xl font-bold text-[#2C5282]">0 จุด</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-line-soft shadow-civic space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-ink-muted">กำลังดำเนินการ</span>
+            <div class="w-8 h-8 rounded-lg bg-[#FDF6EB] text-[#9A5B13] flex items-center justify-center">
+              <i data-lucide="wrench" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div id="stat-active" class="text-2xl font-bold text-[#9A5B13]">0 จุด</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-line-soft shadow-civic space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-ink-muted">ซ่อมแซมเสร็จสิ้น</span>
+            <div class="w-8 h-8 rounded-lg bg-[#EAF7F5] text-[#11695E] flex items-center justify-center">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div id="stat-completed" class="text-2xl font-bold text-[#11695E]">0 จุด</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-line-soft shadow-civic space-y-2 col-span-2 sm:col-span-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-ink-muted">ยกเลิกข้อมูล</span>
+            <div class="w-8 h-8 rounded-lg bg-[#F7F2F4] text-[#7D4353] flex items-center justify-center">
+              <i data-lucide="x-circle" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div id="stat-cancelled" class="text-2xl font-bold text-[#7D4353]">0 จุด</div>
+        </div>
+
+      </div>
+
+      <!-- Main Split: Incident Table & Spatial Overview Map -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Table Panel -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-line-soft shadow-civic p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink-primary flex items-center space-x-2">
+              <i data-lucide="clipboard-list" class="w-4 h-4 text-water-600"></i>
+              <span>รายการแจ้งจุดท่อประปาชำรุด</span>
+            </h3>
+            <div class="relative sm:w-56">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-ink-muted absolute left-3 top-2.5"></i>
+              <input type="text" id="admin-search" oninput="renderIncidentTable()" placeholder="ค้นหารหัสหรือตำบล" class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-water-50 border border-line-soft text-xs text-ink-primary focus:outline-none focus:border-water-600">
+            </div>
+          </div>
+
+          <!-- Status Filter Pills -->
+          <div id="admin-filter-pills" class="flex flex-wrap gap-1.5">
+            <button onclick="setAdminFilter('ทั้งหมด', this)" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-water-600 text-white transition-colors">ทั้งหมด</button>
+            <button onclick="setAdminFilter('รอรับเรื่อง', this)" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-water-50 text-ink-secondary hover:bg-water-100 transition-colors">รอรับเรื่อง</button>
+            <button onclick="setAdminFilter('กำลังดำเนินการ', this)" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-water-50 text-ink-secondary hover:bg-water-100 transition-colors">กำลังดำเนินการ</button>
+            <button onclick="setAdminFilter('ซ่อมแซมเสร็จสิ้น', this)" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-water-50 text-ink-secondary hover:bg-water-100 transition-colors">ซ่อมแซมเสร็จสิ้น</button>
+            <button onclick="setAdminFilter('ยกเลิกข้อมูล', this)" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-water-50 text-ink-secondary hover:bg-water-100 transition-colors">ยกเลิกข้อมูล</button>
+          </div>
+
+          <!-- Responsive Table -->
+          <div class="overflow-x-auto border border-line-soft rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-water-50 text-ink-secondary font-semibold border-b border-line-soft">
+                <tr>
+                  <th class="py-3 px-3.5">รหัสเรื่อง</th>
+                  <th class="py-3 px-3.5">พื้นที่และจุดสังเกต</th>
+                  <th class="py-3 px-3.5">ความรุนแรง</th>
+                  <th class="py-3 px-3.5">สถานะ</th>
+                  <th class="py-3 px-3.5 text-right">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="incident-tbody" class="divide-y divide-line-soft bg-white">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Overview Map Panel -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-line-soft shadow-civic p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-ink-primary flex items-center space-x-1.5">
+                <i data-lucide="map" class="w-4 h-4 text-water-600"></i>
+                <span>แผนที่ภาพรวมจุดเกิดเหตุ</span>
+              </h3>
+              <p class="text-[11px] text-ink-muted mt-0.5">พื้นที่บริการ 7 ตำบล อำเภอเมืองลพบุรี</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-water-50 p-0.5 border border-line-soft text-[11px] font-medium shrink-0">
+              <button type="button" id="admin-layer-street" onclick="setMapStyle('admin', 'street')" class="px-2.5 py-1 rounded-md bg-water-600 text-white transition-colors">ถนน</button>
+              <button type="button" id="admin-layer-sat" onclick="setMapStyle('admin', 'satellite')" class="px-2.5 py-1 rounded-md text-ink-secondary hover:text-ink-primary transition-colors">ดาวเทียม</button>
+            </div>
+          </div>
+
+          <div id="admin-map" class="map-toned w-full h-[360px] rounded-xl border border-line-soft z-10 overflow-hidden"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary pt-1 border-t border-line-soft">
+            <div class="flex items-center space-x-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#A83B4A]"></span>
+              <span>ท่อเมนหลักแตก</span>
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#B87324]"></span>
+              <span>ท่อแตกพุ่งแรง</span>
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#2B82C9]"></span>
+              <span>น้ำรั่วซึม</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: INCIDENT DETAIL & 4-STATUS WORKFLOW              -->
+  <!-- ========================================================= -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-50 bg-water-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full my-auto overflow-hidden shadow-civic-modal border border-line-soft max-h-[92vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-line-soft flex items-center justify-between bg-water-50/50 shrink-0">
+        <div>
+          <span id="modal-code" class="text-xs font-mono font-semibold text-water-700 bg-water-100 border border-water-200 px-2.5 py-0.5 rounded-md">LB-2569-0012</span>
+          <h4 id="modal-title" class="text-base font-bold text-ink-primary mt-1">รายละเอียดจุดเกิดเหตุ</h4>
+        </div>
+        <button onclick="closeDetailModal()" class="text-ink-muted hover:text-ink-primary p-1.5 rounded-lg hover:bg-water-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4 overflow-y-auto">
+        <div class="relative h-44 rounded-xl overflow-hidden border border-line-soft bg-water-50">
+          <img id="modal-img" src="" alt="ภาพถ่ายจุดชำรุด" class="w-full h-full object-cover photo-toned">
+          <div class="absolute inset-0 photo-wash"></div>
+          <span id="modal-severity-badge" class="absolute top-3 left-3 text-[11px] font-semibold px-3 py-1 rounded-full bg-white/95 text-ink-primary border border-line-soft shadow-xs">
+            ท่อแตกพุ่งแรง
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-xs bg-water-50/70 p-4 rounded-xl border border-line-soft">
+          <div>
+            <span class="text-ink-muted">พื้นที่ตำบล</span>
+            <p id="modal-subdistrict" class="font-semibold text-ink-primary mt-0.5">ตำบลทะเลชุบศร</p>
+          </div>
+          <div>
+            <span class="text-ink-muted">จุดสังเกต</span>
+            <p id="modal-landmark" class="font-semibold text-ink-primary mt-0.5">หน้าเสาธงวิทยาลัยเทคนิคลพบุรี</p>
+          </div>
+          <div>
+            <span class="text-ink-muted">พิกัดแผนที่</span>
+            <p id="modal-coords" class="font-mono text-ink-primary mt-0.5">14.7995, 100.6534</p>
+          </div>
+          <div>
+            <span class="text-ink-muted">โทรศัพท์ผู้แจ้ง</span>
+            <p id="modal-phone" class="font-mono text-ink-primary mt-0.5">081-445-6789</p>
+          </div>
+          <div id="modal-desc-wrap" class="col-span-2 hidden pt-2 border-t border-line-soft">
+            <span class="text-ink-muted">ลักษณะอาการที่แจ้ง</span>
+            <p id="modal-description" class="text-ink-primary mt-0.5 font-sarabun"></p>
+          </div>
+        </div>
+
+        <!-- Repair Note & After Image (Data Dictionary: repair_note, after_image_url) -->
+        <div class="space-y-3 bg-water-50/40 p-4 rounded-xl border border-line-soft">
+          <div>
+            <label for="modal-repair-note" class="block text-xs font-semibold text-ink-primary mb-1.5">บันทึกการปฏิบัติงานของช่าง (repair_note)</label>
+            <textarea id="modal-repair-note" rows="2" placeholder="ระบุขนาดท่อ/อุปกรณ์ที่เปลี่ยน หรือหมายเหตุการซ่อม" class="w-full px-3 py-2 rounded-xl border border-line-medium bg-white text-xs text-ink-primary focus:outline-none focus:border-water-600"></textarea>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-semibold text-ink-primary">ภาพหลังซ่อมแซมเสร็จสิ้น (after_image_url)</label>
+              <label for="modal-after-file" class="cursor-pointer inline-flex items-center space-x-1 text-[11px] font-semibold text-water-700 bg-white hover:bg-water-100 px-2.5 py-1 rounded-lg border border-water-200 transition-colors">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                <span>อัปโหลดภาพหลังซ่อม</span>
+                <input id="modal-after-file" type="file" accept="image/*" onchange="handleAfterPhotoUpload(event)" class="hidden">
+              </label>
+            </div>
+            <input type="hidden" id="modal-after-img-url" value="">
+            <div id="modal-after-preview-wrap" class="hidden items-center space-x-3 p-2 rounded-lg bg-white border border-line-soft">
+              <img id="modal-after-preview" src="" alt="ภาพหลังซ่อม" class="w-20 h-14 object-cover rounded-md border border-line-soft">
+              <div class="flex-1 min-w-0">
+                <p id="modal-after-label" class="text-[11px] font-medium text-[#11695E] truncate">แนบภาพหลังซ่อมแล้ว</p>
+                <button type="button" onclick="clearAfterPhoto()" class="text-[10px] text-[#7D4353] hover:underline mt-0.5">ลบภาพหลังซ่อม</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-ink-primary mb-2.5">บันทึกข้อมูลและปรับปรุงสถานะการดำเนินงาน</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="updateIncidentStatus('รอรับเรื่อง')" class="py-2.5 px-3 rounded-xl border border-[#C5D9ED] bg-[#EEF4FA] hover:bg-[#E1ECF7] text-[#2C5282] text-xs font-semibold transition-colors">
+              รอรับเรื่อง
+            </button>
+            <button onclick="updateIncidentStatus('กำลังดำเนินการ')" class="py-2.5 px-3 rounded-xl border border-[#F0D9B5] bg-[#FDF6EB] hover:bg-[#F9ECD6] text-[#9A5B13] text-xs font-semibold transition-colors">
+              กำลังดำเนินการ
+            </button>
+            <button onclick="updateIncidentStatus('ซ่อมแซมเสร็จสิ้น')" class="py-2.5 px-3 rounded-xl border border-[#BBE5DF] bg-[#EAF7F5] hover:bg-[#D9F0EC] text-[#11695E] text-xs font-semibold transition-colors">
+              ซ่อมแซมเสร็จสิ้น
+            </button>
+            <button onclick="updateIncidentStatus('ยกเลิกข้อมูล')" class="py-2.5 px-3 rounded-xl border border-[#E4D1D7] bg-[#F7F2F4] hover:bg-[#EFE5E9] text-[#7D4353] text-xs font-semibold transition-colors">
+              ยกเลิกข้อมูล
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-water-50/70 border-t border-line-soft flex items-center justify-between gap-2 shrink-0">
+        <a id="modal-nav-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-xs transition-colors">
+          <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+          <span>เปิดเส้นทางนำทาง</span>
+        </a>
+        <button onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-water-100 text-ink-secondary font-semibold text-xs border border-line-medium transition-colors">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: PUBLISH WATER SHUTDOWN ANNOUNCEMENT              -->
+  <!-- ========================================================= -->
+  <div id="announcement-modal" class="hidden fixed inset-0 z-50 bg-water-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full my-auto overflow-hidden shadow-civic-modal border border-line-soft">
+      <div class="px-6 py-4 border-b border-line-soft flex items-center justify-between bg-water-50/50">
+        <div>
+          <span class="text-[11px] font-semibold text-water-700">ข่าวสารบริการผู้ใช้น้ำ</span>
+          <h4 class="text-base font-bold text-ink-primary mt-0.5">เผยแพร่ประกาศหยุดจ่ายน้ำชั่วคราว</h4>
+        </div>
+        <button onclick="closeAnnouncementModal()" class="text-ink-muted hover:text-ink-primary p-1.5 rounded-lg hover:bg-water-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleAddAnnouncement(event)" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="ann-category" class="block text-xs font-semibold text-ink-primary mb-1.5">ประเภทประกาศ</label>
+            <select id="ann-category" class="w-full px-3 py-2.5 rounded-xl border border-line-medium text-xs text-ink-primary bg-white focus:outline-none focus:border-water-600">
+              <option value="ซ่อมด่วนฉุกเฉิน">ซ่อมด่วนฉุกเฉิน</option>
+              <option value="บำรุงรักษาตามแผน">บำรุงรักษาตามแผน</option>
+              <option value="พัฒนาโครงข่ายท่อ">พัฒนาโครงข่ายท่อ</option>
+            </select>
+          </div>
+          <div>
+            <label for="ann-subdistrict" class="block text-xs font-semibold text-ink-primary mb-1.5">ตำบลที่ได้รับผลกระทบ</label>
+            <select id="ann-subdistrict" class="w-full px-3 py-2.5 rounded-xl border border-line-medium text-xs text-ink-primary bg-white focus:outline-none focus:border-water-600">
+              <option value="ตำบลทะเลชุบศร">ตำบลทะเลชุบศร</option>
+              <option value="ตำบลเขาสามยอด">ตำบลเขาสามยอด</option>
+              <option value="ตำบลนิคมสร้างตนเอง">ตำบลนิคมสร้างตนเอง</option>
+              <option value="ตำบลท่าแค">ตำบลท่าแค</option>
+              <option value="ตำบลถนนใหญ่">ตำบลถนนใหญ่</option>
+              <option value="ตำบลเขาพระงาม">ตำบลเขาพระงาม</option>
+              <option value="ตำบลท่าศาลา">ตำบลท่าศาลา</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="ann-title" class="block text-xs font-semibold text-ink-primary mb-1.5">หัวข้อประกาศ</label>
+          <input type="text" id="ann-title" required placeholder="เช่น แจ้งปิดประตูน้ำซ่อมท่อเมน ตำบลท่าแค" class="w-full px-3.5 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary focus:outline-none focus:border-water-600">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="ann-outage-start" class="block text-xs font-semibold text-ink-primary mb-1.5">เริ่มหยุดจ่ายน้ำ</label>
+            <input type="datetime-local" id="ann-outage-start" class="w-full px-3 py-2 rounded-xl border border-line-medium text-xs text-ink-primary focus:outline-none focus:border-water-600">
+          </div>
+          <div>
+            <label for="ann-outage-end" class="block text-xs font-semibold text-ink-primary mb-1.5">คาดว่าแล้วเสร็จ</label>
+            <input type="datetime-local" id="ann-outage-end" class="w-full px-3 py-2 rounded-xl border border-line-medium text-xs text-ink-primary focus:outline-none focus:border-water-600">
+          </div>
+        </div>
+
+        <div>
+          <label for="ann-desc" class="block text-xs font-semibold text-ink-primary mb-1.5">รายละเอียดพื้นที่ผลกระทบและคำแนะนำ</label>
+          <textarea id="ann-desc" rows="3" required placeholder="ระบุถนน ซอย และเวลาที่คาดว่าจะเปิดจ่ายน้ำคืนสู่ภาวะปกติ" class="w-full px-3.5 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary focus:outline-none focus:border-water-600"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end space-x-2">
+          <button type="button" onclick="closeAnnouncementModal()" class="px-4 py-2 rounded-xl bg-water-50 hover:bg-water-100 text-ink-secondary font-semibold text-xs border border-line-soft">
+            ยกเลิก
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-xs shadow-civic">
+            เผยแพร่ประกาศ
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 3: STAFF LOGIN (JWT + bcrypt via users table)       -->
+  <!-- ========================================================= -->
+  <div id="login-modal" class="hidden fixed inset-0 z-50 bg-water-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-civic-modal border border-line-soft">
+      <div class="px-6 py-4 border-b border-line-soft flex items-center justify-between bg-water-50/60">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-9 h-9 rounded-xl bg-water-600 text-white flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-ink-primary">เข้าสู่ระบบเจ้าหน้าที่</h4>
+            <p class="text-[11px] text-ink-muted">การประปาส่วนภูมิภาคสาขาลพบุรี</p>
+          </div>
+        </div>
+        <button onclick="closeLoginModal()" class="text-ink-muted hover:text-ink-primary p-1.5 rounded-lg hover:bg-water-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleStaffLogin(event)" class="p-6 space-y-4">
+        <div id="login-error-box" class="hidden rounded-xl bg-[#F7F2F4] border border-[#E4D1D7] px-3.5 py-2.5 text-xs text-[#7D4353] font-medium"></div>
+
+        <div>
+          <label for="login-username" class="block text-xs font-semibold text-ink-primary mb-1.5">ชื่อบัญชีผู้ใช้งาน (Username)</label>
+          <input type="text" id="login-username" required autocomplete="username" placeholder="เช่น admin_lopburi" class="w-full px-3.5 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary focus:outline-none focus:border-water-600">
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-ink-primary mb-1.5">รหัสผ่าน (Password)</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="กรอกรหัสผ่าน" class="w-full px-3.5 py-2.5 rounded-xl border border-line-medium text-sm text-ink-primary focus:outline-none focus:border-water-600">
+        </div>
+
+        <div class="rounded-xl bg-water-50 border border-line-soft p-3 text-[11px] text-ink-secondary space-y-1">
+          <div class="font-semibold text-water-800">บัญชีทดสอบเริ่มต้น (ตาราง users):</div>
+          <div class="flex items-center justify-between">
+            <span>ผู้ดูแล: <code class="font-mono text-water-700">admin_lopburi</code> / <code class="font-mono">admin1234</code></span>
+            <button type="button" onclick="fillDemoLogin('admin_lopburi','admin1234')" class="text-water-600 hover:underline font-semibold">กรอก</button>
+          </div>
+          <div class="flex items-center justify-between">
+            <span>ช่าง: <code class="font-mono text-water-700">tech_lopburi</code> / <code class="font-mono">tech1234</code></span>
+            <button type="button" onclick="fillDemoLogin('tech_lopburi','tech1234')" class="text-water-600 hover:underline font-semibold">กรอก</button>
+          </div>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="w-full py-2.5 rounded-xl bg-water-600 hover:bg-water-700 text-white font-semibold text-sm shadow-civic transition-colors">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- HARMONIZED DEEP WATER FOOTER -->
+  <footer class="bg-water-900 text-water-200/80 text-xs py-9 border-t border-water-800 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center text-white">
+          <i data-lucide="droplets" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="text-white font-semibold text-sm">การประปาส่วนภูมิภาคสาขาลพบุรี</div>
+          <div class="text-water-200/70 text-[11px]">ความร่วมมือโครงงานระดับประกาศนียบัตรวิชาชีพ วิทยาลัยเทคนิคลพบุรี</div>
+        </div>
+      </div>
+
+      <div class="text-center md:text-right space-y-1 text-[11px] text-water-200/70">
+        <div>สาขางานเทคนิคคอมพิวเตอร์ ปีการศึกษา 2569</div>
+        <div>ภาพประกอบเพื่อการศึกษาจากคลังภาพอันสแปลช</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- APPLICATION SCRIPT -->
+  <script>
+    let userMap = null;
+    let adminMap = null;
+    let userTileLayer = null;
+    let adminTileLayer = null;
+    let userMarker = null;
+    let adminMarkerLayer = null;
+    let selectedIncident = null;
+    let activeAdminFilter = 'ทั้งหมด';
+    let toastTimer = null;
+
+    const STORAGE_KEY_INCIDENTS = 'pwa_lopburi_incidents_v1';
+    const STORAGE_KEY_ANNOUNCEMENTS = 'pwa_lopburi_announcements_v1';
+    const STORAGE_KEY_TOKEN = 'pwa_lopburi_staff_token';
+    const STORAGE_KEY_USER = 'pwa_lopburi_staff_user';
+    const USE_BACKEND = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    let browserMqttClient = null;
+    let lastLocalSubmitId = null;
+    let staffToken = localStorage.getItem(STORAGE_KEY_TOKEN) || '';
+    let staffUser = null;
+    try { staffUser = JSON.parse(localStorage.getItem(STORAGE_KEY_USER) || 'null'); } catch (_) {}
+
+    function getAuthHeaders(extra = {}) {
+      const headers = { ...extra };
+      if (staffToken) headers['Authorization'] = 'Bearer ' + staffToken;
+      return headers;
+    }
+
+    function updateDbBadge(dbInfo) {
+      const pill = document.getElementById('db-status-pill');
+      const dot = document.getElementById('db-status-dot');
+      const textEl = document.getElementById('db-status-text');
+      if (!pill || !dot || !textEl || !dbInfo) return;
+      if (dbInfo.mode === 'postgres') {
+        pill.className = 'inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EAF7F5] text-[#11695E] border border-[#BBE5DF]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#11695E]';
+        textEl.innerText = 'PostgreSQL เชื่อมต่อแล้ว';
+      } else {
+        pill.className = 'inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FDF6EB] text-[#9A5B13] border border-[#F0D9B5]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#B87324]';
+        textEl.innerText = 'โหมดสำรอง JSON (รอเชื่อม PostgreSQL)';
+      }
+    }
+
+    function updateStaffPill() {
+      const pill = document.getElementById('staff-user-pill');
+      const label = document.getElementById('staff-user-label');
+      if (!pill || !label) return;
+      if (staffUser) {
+        const roleLabel = staffUser.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ช่างประปา';
+        label.innerText = staffUser.username + ' (' + roleLabel + ')';
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+    }
+
+    function openLoginModal() {
+      document.getElementById('login-error-box').classList.add('hidden');
+      document.getElementById('login-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeLoginModal() {
+      document.getElementById('login-modal').classList.add('hidden');
+    }
+
+    function fillDemoLogin(u, p) {
+      document.getElementById('login-username').value = u;
+      document.getElementById('login-password').value = p;
+    }
+
+    async function handleStaffLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+      const errBox = document.getElementById('login-error-box');
+      errBox.classList.add('hidden');
+
+      if (!USE_BACKEND) {
+        staffToken = 'local-demo-token';
+        staffUser = { id: 1, username, role: username.includes('admin') ? 'admin' : 'technician' };
+        localStorage.setItem(STORAGE_KEY_TOKEN, staffToken);
+        localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(staffUser));
+        updateStaffPill();
+        closeLoginModal();
+        switchMode('admin');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          errBox.innerText = json.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        staffToken = json.token;
+        staffUser = json.user;
+        localStorage.setItem(STORAGE_KEY_TOKEN, staffToken);
+        localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(staffUser));
+        updateStaffPill();
+        closeLoginModal();
+        switchMode('admin');
+        showToast('เข้าสู่ระบบเจ้าหน้าที่สำเร็จ', 'ยินดีต้อนรับ ' + staffUser.username, 'สามารถจัดการสถานะงานซ่อมและเผยแพร่ประกาศได้แล้ว');
+      } catch (err) {
+        errBox.innerText = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่';
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function logoutStaff() {
+      staffToken = '';
+      staffUser = null;
+      localStorage.removeItem(STORAGE_KEY_TOKEN);
+      localStorage.removeItem(STORAGE_KEY_USER);
+      updateStaffPill();
+      switchMode('user');
+      showToast('ออกจากระบบเจ้าหน้าที่แล้ว', 'กลับสู่มุมมองประชาชน', 'กรุณาเข้าสู่ระบบใหม่เมื่อต้องการจัดการข้อมูล');
+    }
+
+    async function verifySavedStaffSession() {
+      if (!USE_BACKEND || !staffToken) return;
+      try {
+        const res = await fetch('/api/auth/me', { headers: getAuthHeaders() });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && json.user) {
+            staffUser = json.user;
+            localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(staffUser));
+            updateStaffPill();
+            return;
+          }
+        }
+        staffToken = '';
+        staffUser = null;
+        localStorage.removeItem(STORAGE_KEY_TOKEN);
+        localStorage.removeItem(STORAGE_KEY_USER);
+        updateStaffPill();
+      } catch (_) {}
+    }
+
+    function updateCloudBadge(connected, labelText) {
+      const pill = document.getElementById('cloud-status-pill');
+      const dot = document.getElementById('cloud-status-dot');
+      const textEl = document.getElementById('cloud-status-text');
+      if (!pill || !dot || !textEl) return;
+      if (connected) {
+        pill.className = 'inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EAF7F5] text-[#11695E] border border-[#BBE5DF]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#11695E]';
+      } else {
+        pill.className = 'inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEF4FA] text-[#2C5282] border border-[#C5D9ED]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#2B82C9]';
+      }
+      textEl.innerText = labelText;
+    }
+
+    async function syncFromServer() {
+      if (!USE_BACKEND) return;
+      try {
+        const [incRes, annRes, healthRes] = await Promise.all([
+          fetch('/api/incidents'),
+          fetch('/api/announcements'),
+          fetch('/api/health')
+        ]);
+        if (incRes.ok) {
+          const incJson = await incRes.json();
+          if (incJson.ok && Array.isArray(incJson.data)) {
+            incidents = incJson.data;
+          }
+        }
+        if (annRes.ok) {
+          const annJson = await annRes.json();
+          if (annJson.ok && Array.isArray(annJson.data)) {
+            announcements = annJson.data;
+          }
+        }
+        if (healthRes.ok) {
+          const healthJson = await healthRes.json();
+          if (healthJson.ok && healthJson.db) {
+            updateDbBadge(healthJson.db);
+          }
+        }
+        saveState();
+        renderAnnouncements();
+        renderIncidentTable();
+        updateDashboardCounters();
+        renderAdminMarkers();
+        trackReportStatus(false);
+      } catch (err) {
+        // Fallback silently to local cached state
+      }
+    }
+
+    function initRealtimeMqtt() {
+      if (typeof mqtt === 'undefined') {
+        updateCloudBadge(false, 'โหมดใช้งานผ่านเซิร์ฟเวอร์');
+        return;
+      }
+      try {
+        browserMqttClient = mqtt.connect('wss://mqtt.pichyy.qzz.io:443/mqtt', {
+          username: '67219090009',
+          password: '124578',
+          clientId: 'pwa_web_67219090009_' + Math.random().toString(16).slice(2, 8),
+          reconnectPeriod: 5000
+        });
+
+        browserMqttClient.on('connect', () => {
+          updateCloudBadge(true, 'เชื่อมต่อระบบคลาวด์เรียลไทม์แล้ว');
+          browserMqttClient.subscribe('project/67219090009/#', { qos: 1 });
+        });
+
+        browserMqttClient.on('reconnect', () => {
+          updateCloudBadge(false, 'กำลังเชื่อมต่อระบบคลาวด์ใหม่');
+        });
+
+        browserMqttClient.on('close', () => {
+          updateCloudBadge(false, 'กำลังเชื่อมต่อระบบคลาวด์');
+        });
+
+        browserMqttClient.on('message', (topic, payload) => {
+          try {
+            const msg = JSON.parse(payload.toString());
+            if (msg.event === 'new_incident') {
+              syncFromServer();
+              if (msg.id && msg.id !== lastLocalSubmitId) {
+                showToast('รับแจ้งเหตุเรียลไทม์ผ่านระบบคลาวด์', 'รหัส ' + msg.id + ' พื้นที่' + (msg.subdistrict || ''), msg.severity || 'ตรวจสอบรายการใหม่ในตาราง');
+              }
+            } else if (msg.event === 'status_updated') {
+              syncFromServer();
+            } else if (msg.event === 'new_announcement') {
+              syncFromServer();
+            } else if (msg.pressure_bar !== undefined) {
+              showToast('สัญญาณเซ็นเซอร์แรงดันน้ำ', 'แรงดันท่อ ' + msg.pressure_bar + ' บาร์', 'บันทึกข้อมูลลงฐานข้อมูลเวลาจริงแล้ว');
+            }
+          } catch (_) {}
+        });
+      } catch (_) {
+        updateCloudBadge(false, 'โหมดใช้งานมาตรฐาน');
+      }
+    }
+
+    // Real coordinates for the 7 Lopburi service subdistricts
+    const SUBDISTRICT_COORDS = {
+      'ตำบลทะเลชุบศร': [14.7995, 100.6534],
+      'ตำบลเขาสามยอด': [14.8126, 100.6584],
+      'ตำบลนิคมสร้างตนเอง': [14.8240, 100.7030],
+      'ตำบลท่าแค': [14.8285, 100.6290],
+      'ตำบลถนนใหญ่': [14.8135, 100.6315],
+      'ตำบลเขาพระงาม': [14.8555, 100.6465],
+      'ตำบลท่าศาลา': [14.7905, 100.6730]
+    };
+
+    function createTileLayer(style) {
+      if (style === 'satellite') {
+        return L.tileLayer('https://{s}.google.com/vt/lyrs=y&hl=th&x={x}&y={y}&z={z}', {
+          subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+          attribution: 'ภาพถ่ายดาวเทียม กูเกิลแมปส์',
+          maxZoom: 20
+        });
+      }
+      const primary = L.tileLayer('https://{s}.google.com/vt/lyrs=m&hl=th&x={x}&y={y}&z={z}', {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: 'แผนที่กูเกิลแมปส์',
+        maxZoom: 20
+      });
+      primary.on('tileerror', () => {
+        if (!primary._switchedFallback) {
+          primary._switchedFallback = true;
+          primary.setUrl('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}');
+        }
+      });
+      return primary;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_INCIDENTS, JSON.stringify(incidents));
+        localStorage.setItem(STORAGE_KEY_ANNOUNCEMENTS, JSON.stringify(announcements));
+      } catch (err) {
+        // Ignore storage quota errors for large base64 uploads
+      }
+    }
+
+    function loadState() {
+      try {
+        const savedIncidents = localStorage.getItem(STORAGE_KEY_INCIDENTS);
+        const savedAnnouncements = localStorage.getItem(STORAGE_KEY_ANNOUNCEMENTS);
+        if (savedIncidents) {
+          const parsed = JSON.parse(savedIncidents);
+          if (Array.isArray(parsed) && parsed.length > 0) incidents = parsed;
+        }
+        if (savedAnnouncements) {
+          const parsedAnn = JSON.parse(savedAnnouncements);
+          if (Array.isArray(parsedAnn) && parsedAnn.length > 0) announcements = parsedAnn;
+        }
+      } catch (err) {
+        // Fallback to defaults
+      }
+    }
+
+    // Initial Preloaded Incidents covering all 4 official statuses
+    let incidents = [
+      {
+        id: 'LB-2569-0012',
+        subdistrict: 'ตำบลทะเลชุบศร',
+        landmark: 'หน้าเสาธงวิทยาลัยเทคนิคลพบุรี',
+        severity: 'ท่อแตกพุ่งแรง',
+        lat: 14.7995,
+        lng: 100.6534,
+        phone: '081-445-6789',
+        status: 'กำลังดำเนินการ',
+        img: 'https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=800&q=80',
+        time: 'วันนี้ 08:30 น.'
+      },
+      {
+        id: 'LB-2569-0013',
+        subdistrict: 'ตำบลเขาสามยอด',
+        landmark: 'ปากซอยพหลโยธิน 8 ใกล้ร้านขายยา',
+        severity: 'น้ำรั่วซึม',
+        lat: 14.8052,
+        lng: 100.6620,
+        phone: '089-112-2334',
+        status: 'รอรับเรื่อง',
+        img: 'https://images.unsplash.com/photo-1518241353330-0f7941c2d9b5?auto=format&fit=crop&w=800&q=80',
+        time: 'วันนี้ 09:15 น.'
+      },
+      {
+        id: 'LB-2569-0014',
+        subdistrict: 'ตำบลท่าศาลา',
+        landmark: 'สี่แยกสะพาน 3 หน้าร้านสะดวกซื้อ',
+        severity: 'ท่อเมนหลักแตก',
+        lat: 14.7880,
+        lng: 100.6710,
+        phone: '090-998-8776',
+        status: 'ซ่อมแซมเสร็จสิ้น',
+        img: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=800&q=80',
+        time: 'เมื่อวานนี้ 16:40 น.'
+      },
+      {
+        id: 'LB-2569-0015',
+        subdistrict: 'ตำบลเขาพระงาม',
+        landmark: 'หน้าทางเข้ากองบิน 2 ฝั่งถนนใหญ่',
+        severity: 'น้ำรั่วซึม',
+        lat: 14.8450,
+        lng: 100.6450,
+        phone: '086-778-9900',
+        status: 'รอรับเรื่อง',
+        img: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?auto=format&fit=crop&w=800&q=80',
+        time: 'วันนี้ 10:05 น.'
+      },
+      {
+        id: 'LB-2569-0016',
+        subdistrict: 'ตำบลถนนใหญ่',
+        landmark: 'ซอยเทศบาล 4 รายงานซ้ำกับเรื่องเดิม',
+        severity: 'น้ำรั่วซึม',
+        lat: 14.8190,
+        lng: 100.6310,
+        phone: '084-321-5544',
+        status: 'ยกเลิกข้อมูล',
+        img: 'https://images.unsplash.com/photo-1518241353330-0f7941c2d9b5?auto=format&fit=crop&w=800&q=80',
+        time: 'เมื่อวานนี้ 11:20 น.'
+      }
+    ];
+
+    // Initial Water Shutdown Announcements
+    let announcements = [
+      {
+        date: '25 พฤศจิกายน 2569',
+        category: 'ซ่อมด่วนฉุกเฉิน',
+        title: 'แจ้งปิดประตูน้ำซ่อมท่อเมน ตำบลเขาสามยอด',
+        desc: 'บริเวณถนนพหลโยธิน ซอย 12 ส่งผลให้น้ำไหลอ่อนถึงไม่ไหลชั่วคราว คาดว่าจะดำเนินการแล้วเสร็จเวลา 16:00 น.',
+        img: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=80'
+      },
+      {
+        date: '27 พฤศจิกายน 2569',
+        category: 'บำรุงรักษาตามแผน',
+        title: 'ล้างถังตกตะกอนสถานีจ่ายน้ำ ตำบลท่าศาลา',
+        desc: 'เพื่อรักษาคุณภาพน้ำประปาให้สะอาดได้มาตรฐาน ดำเนินการเวลา 22:00 น. ถึง 04:00 น. ของวันรุ่งขึ้น',
+        img: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?auto=format&fit=crop&w=600&q=80'
+      },
+      {
+        date: '30 พฤศจิกายน 2569',
+        category: 'พัฒนาโครงข่ายท่อ',
+        title: 'วางท่อขยายเขตจำหน่ายน้ำ ตำบลนิคมสร้างตนเอง',
+        desc: 'เพิ่มแรงดันน้ำและรองรับการขยายตัวของชุมชนในพื้นที่ โดยไม่ส่งผลกระทบต่อการจ่ายน้ำประปาปัจจุบัน',
+        img: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=600&q=80'
+      }
+    ];
+
+    // Custom Harmonized SVG Pin Icon for Leaflet
+    function createWaterPinIcon(hexColor) {
+      const svg = `
+        <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 1C7.71573 1 1 7.71573 1 16C1 26.8 14.3 39.6 15.2 40.4C15.65 40.8 16.35 40.8 16.8 40.4C17.7 39.6 31 26.8 31 16C31 7.71573 24.2843 1 16 1Z" fill="${hexColor}" stroke="#FFFFFF" stroke-width="2"/>
+          <circle cx="16" cy="15.5" r="5.5" fill="#FFFFFF"/>
+        </svg>`;
+      return L.divIcon({
+        html: svg,
+        className: '',
+        iconSize: [32, 42],
+        iconAnchor: [16, 41],
+        popupAnchor: [0, -36]
+      });
+    }
+
+    // Harmonized Status Pill Styles
+    function getStatusBadgeClass(status) {
+      if (status === 'รอรับเรื่อง') return 'bg-[#EEF4FA] text-[#2C5282] border-[#C5D9ED]';
+      if (status === 'กำลังดำเนินการ') return 'bg-[#FDF6EB] text-[#9A5B13] border-[#F0D9B5]';
+      if (status === 'ซ่อมแซมเสร็จสิ้น') return 'bg-[#EAF7F5] text-[#11695E] border-[#BBE5DF]';
+      return 'bg-[#F7F2F4] text-[#7D4353] border-[#E4D1D7]';
+    }
+
+    function getSeverityColor(severity) {
+      if (severity === 'ท่อเมนหลักแตก') return '#A83B4A';
+      if (severity === 'ท่อแตกพุ่งแรง') return '#B87324';
+      return '#2B82C9';
+    }
+
+    // Initialize Application
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      lucide.createIcons();
+      initUserMap();
+      renderAnnouncements();
+      renderIncidentTable();
+      updateDashboardCounters();
+      trackReportStatus(false);
+      updateStaffPill();
+      await Promise.all([syncFromServer(), verifySavedStaffSession()]);
+      initRealtimeMqtt();
+    });
+
+    function setMapStyle(target, style) {
+      const isUser = target === 'user';
+      const mapObj = isUser ? userMap : adminMap;
+      const mapEl = document.getElementById(isUser ? 'user-map' : 'admin-map');
+      const btnStreet = document.getElementById(isUser ? 'user-layer-street' : 'admin-layer-street');
+      const btnSat = document.getElementById(isUser ? 'user-layer-sat' : 'admin-layer-sat');
+
+      if (!mapObj) return;
+
+      if (isUser) {
+        if (userTileLayer) mapObj.removeLayer(userTileLayer);
+        userTileLayer = createTileLayer(style).addTo(mapObj);
+      } else {
+        if (adminTileLayer) mapObj.removeLayer(adminTileLayer);
+        adminTileLayer = createTileLayer(style).addTo(mapObj);
+      }
+
+      if (style === 'street') {
+        mapEl.classList.add('map-toned');
+        btnStreet.className = 'px-2.5 py-1 rounded-md bg-water-600 text-white transition-colors';
+        btnSat.className = 'px-2.5 py-1 rounded-md text-ink-secondary hover:text-ink-primary transition-colors';
+      } else {
+        mapEl.classList.remove('map-toned');
+        btnSat.className = 'px-2.5 py-1 rounded-md bg-water-600 text-white transition-colors';
+        btnStreet.className = 'px-2.5 py-1 rounded-md text-ink-secondary hover:text-ink-primary transition-colors';
+      }
+    }
+
+    function panToSubdistrict(subdistrictName) {
+      const coords = SUBDISTRICT_COORDS[subdistrictName];
+      if (!coords || !userMap || !userMarker) return;
+      userMap.flyTo(coords, 15, { duration: 0.7 });
+      userMarker.setLatLng(coords);
+      userMarker.bindPopup('<div class="text-xs font-medium">พื้นที่' + subdistrictName + '</div>').openPopup();
+      updateCoordinateInputs(coords[0], coords[1]);
+    }
+
+    function initUserMap() {
+      const lopburiCoords = [14.7995, 100.6534];
+      userMap = L.map('user-map').setView(lopburiCoords, 15);
+
+      userTileLayer = createTileLayer('street').addTo(userMap);
+
+      userMarker = L.marker(lopburiCoords, {
+        draggable: true,
+        icon: createWaterPinIcon('#005A9C')
+      }).addTo(userMap);
+
+      userMarker.bindPopup('<div class="text-xs font-medium">จุดที่เลือกรายงานท่อประปาแตก</div>').openPopup();
+
+      userMarker.on('dragend', () => {
+        const pos = userMarker.getLatLng();
+        updateCoordinateInputs(pos.lat, pos.lng);
+      });
+
+      userMap.on('click', (e) => {
+        userMarker.setLatLng(e.latlng);
+        userMarker.openPopup();
+        updateCoordinateInputs(e.latlng.lat, e.latlng.lng);
+      });
+    }
+
+    function updateCoordinateInputs(lat, lng) {
+      document.getElementById('input-lat').value = lat.toFixed(5);
+      document.getElementById('input-lng').value = lng.toFixed(5);
+    }
+
+    function locateUserPosition() {
+      if (!navigator.geolocation) {
+        showToast('ระบบระบุตำแหน่ง', 'ใช้ตำแหน่งศูนย์กลางอำเภอเมืองลพบุรี', 'สามารถคลิกเลื่อนหมุดบนแผนที่เองได้');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          userMap.setView([lat, lng], 16);
+          userMarker.setLatLng([lat, lng]);
+          updateCoordinateInputs(lat, lng);
+          showToast('ระบุพิกัดดาวเทียมสำเร็จ', 'พิกัด ' + lat.toFixed(4) + ', ' + lng.toFixed(4), 'ปรับตำแหน่งหมุดบนแผนที่เรียบร้อยแล้ว');
+        },
+        () => {
+          userMap.setView([14.7995, 100.6534], 15);
+          showToast('ระบบระบุตำแหน่ง', 'ใช้ตำแหน่งศูนย์กลางอำเภอเมืองลพบุรี', 'สามารถคลิกปักหมุดจุดชำรุดบนแผนที่ได้ทันที');
+        }
+      );
+    }
+
+    function initAdminMap() {
+      if (adminMap) {
+        renderAdminMarkers();
+        return;
+      }
+      setTimeout(() => {
+        adminMap = L.map('admin-map').setView([14.8120, 100.6560], 13);
+        adminTileLayer = createTileLayer('street').addTo(adminMap);
+        adminMarkerLayer = L.layerGroup().addTo(adminMap);
+        renderAdminMarkers();
+      }, 120);
+    }
+
+    function renderAdminMarkers() {
+      if (!adminMap || !adminMarkerLayer) return;
+      adminMarkerLayer.clearLayers();
+
+      incidents.forEach(item => {
+        const markerColor = getSeverityColor(item.severity);
+        const circle = L.circleMarker([item.lat, item.lng], {
+          radius: 8,
+          fillColor: markerColor,
+          color: '#FFFFFF',
+          weight: 2.5,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(adminMarkerLayer);
+
+        circle.bindPopup(
+          '<div class="text-xs space-y-0.5">' +
+          '<div class="font-mono font-bold text-[#005A9C]">' + item.id + '</div>' +
+          '<div class="font-semibold">' + item.subdistrict + '</div>' +
+          '<div>' + item.severity + ' · ' + item.status + '</div>' +
+          '</div>'
+        );
+      });
+    }
+
+    // Switch Modes
+    function switchMode(mode) {
+      const userView = document.getElementById('view-user');
+      const adminView = document.getElementById('view-admin');
+      const subnav = document.getElementById('user-subnav');
+      const btnUser = document.getElementById('btn-mode-user');
+      const btnAdmin = document.getElementById('btn-mode-admin');
+      const badge = document.getElementById('nav-pending-badge');
+
+      if (mode === 'user') {
+        userView.classList.remove('hidden');
+        subnav.classList.remove('hidden');
+        adminView.classList.add('hidden');
+
+        btnUser.className = 'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 bg-water-600 text-white shadow-sm';
+        btnAdmin.className = 'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 text-ink-secondary hover:text-ink-primary';
+        badge.className = 'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold bg-water-100 text-water-700';
+
+        setTimeout(() => userMap && userMap.invalidateSize(), 120);
+      } else {
+        if (!staffToken || !staffUser) {
+          openLoginModal();
+          return;
+        }
+        userView.classList.add('hidden');
+        subnav.classList.add('hidden');
+        adminView.classList.remove('hidden');
+
+        btnAdmin.className = 'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 bg-water-600 text-white shadow-sm';
+        btnUser.className = 'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 text-ink-secondary hover:text-ink-primary';
+        badge.className = 'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold bg-white/20 text-white';
+
+        updateStaffPill();
+        initAdminMap();
+        setTimeout(() => adminMap && adminMap.invalidateSize(), 180);
+      }
+      lucide.createIcons();
+    }
+
+    // Photo Handling: Presets & Real Local Upload
+    function selectSampleImage(url, label, element) {
+      document.querySelectorAll('.sample-img-card').forEach(card => {
+        card.classList.remove('border-water-600');
+        card.classList.add('border-transparent', 'opacity-80');
+      });
+      element.classList.remove('border-transparent', 'opacity-80');
+      element.classList.add('border-water-600');
+
+      document.getElementById('selected-image-url').value = url;
+      document.getElementById('active-photo-preview').src = url;
+      document.getElementById('active-photo-label').innerText = 'ภาพตัวอย่างที่เลือก: ' + label;
+    }
+
+    async function handleLocalPhotoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      document.querySelectorAll('.sample-img-card').forEach(card => {
+        card.classList.remove('border-water-600');
+        card.classList.add('border-transparent', 'opacity-80');
+      });
+
+      if (USE_BACKEND) {
+        try {
+          const formData = new FormData();
+          formData.append('photo', file);
+          document.getElementById('active-photo-label').innerText = 'กำลังอัปโหลดภาพขึ้นเซิร์ฟเวอร์...';
+          const res = await fetch('/api/upload', { method: 'POST', body: formData });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.url) {
+              document.getElementById('selected-image-url').value = json.url;
+              document.getElementById('active-photo-preview').src = json.url;
+              document.getElementById('active-photo-label').innerText = 'อัปโหลดภาพขึ้นเซิร์ฟเวอร์สำเร็จ: ' + file.name;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+        document.getElementById('selected-image-url').value = dataUrl;
+        document.getElementById('active-photo-preview').src = dataUrl;
+        document.getElementById('active-photo-label').innerText = 'ภาพที่อัปโหลดจากอุปกรณ์: ' + file.name;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Report Form Submission
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+      const severity = document.querySelector('input[name="severity"]:checked').value;
+      const subdistrict = document.getElementById('subdistrict').value;
+      const landmark = document.getElementById('landmark').value.trim();
+      const description = (document.getElementById('incident-description')?.value || '').trim();
+      const lat = parseFloat(document.getElementById('input-lat').value);
+      const lng = parseFloat(document.getElementById('input-lng').value);
+      const phone = document.getElementById('reporter-phone').value.trim() || 'ไม่ได้ระบุหมายเลข';
+      const img = document.getElementById('selected-image-url').value;
+
+      let createdItem = null;
+      if (USE_BACKEND) {
+        try {
+          const res = await fetch('/api/incidents', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subdistrict, landmark, description, severity, lat, lng, phone, img })
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.data) {
+              createdItem = json.data;
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (!createdItem) {
+        const nextNum = incidents.length + 12;
+        createdItem = {
+          id: 'LB-2569-00' + nextNum,
+          subdistrict,
+          landmark,
+          description,
+          severity,
+          lat,
+          lng,
+          phone,
+          status: 'รอรับเรื่อง',
+          img,
+          afterImg: '',
+          repairNote: '',
+          time: 'เมื่อสักครู่'
+        };
+      }
+
+      lastLocalSubmitId = createdItem.id;
+      incidents = [createdItem, ...incidents.filter(i => i.id !== createdItem.id)];
+      saveState();
+      renderIncidentTable();
+      updateDashboardCounters();
+      renderAdminMarkers();
+
+      showToast('ส่งรายงานเข้าสู่ระบบแล้ว', 'รหัส ' + createdItem.id + ' พื้นที่' + subdistrict, 'ทีมช่างได้รับพิกัดและภาพถ่ายเรียบร้อยแล้ว');
+
+      document.getElementById('track-code-input').value = createdItem.id;
+      trackReportStatus(true);
+      document.getElementById('landmark').value = '';
+      if (document.getElementById('incident-description')) {
+        document.getElementById('incident-description').value = '';
+      }
+    }
+
+    async function triggerSimulatedReport() {
+      const towns = ['ตำบลนิคมสร้างตนเอง', 'ตำบลท่าแค', 'ตำบลถนนใหญ่'];
+      const pickedTown = towns[Math.floor(Math.random() * towns.length)];
+      const payload = {
+        subdistrict: pickedTown,
+        landmark: 'ใกล้สะพานข้ามคลองชลประทานจุดที่ 2',
+        severity: 'ท่อแตกพุ่งแรง',
+        lat: 14.8120 + (Math.random() * 0.024 - 0.012),
+        lng: 100.6550 + (Math.random() * 0.024 - 0.012),
+        phone: '082-999-1234',
+        img: 'https://images.unsplash.com/photo-1574482620811-1aa16ffe3c82?auto=format&fit=crop&w=800&q=80'
+      };
+
+      let newItem = null;
+      if (USE_BACKEND) {
+        try {
+          const res = await fetch('/api/incidents', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.data) newItem = json.data;
+          }
+        } catch (_) {}
+      }
+
+      if (!newItem) {
+        newItem = {
+          id: 'LB-2569-00' + (incidents.length + 12),
+          ...payload,
+          status: 'รอรับเรื่อง',
+          time: 'เมื่อสักครู่'
+        };
+      }
+
+      lastLocalSubmitId = newItem.id;
+      incidents = [newItem, ...incidents.filter(i => i.id !== newItem.id)];
+      saveState();
+      renderIncidentTable();
+      updateDashboardCounters();
+      renderAdminMarkers();
+      showToast('ส่งสัญญาณจำลองผ่านระบบคลาวด์แล้ว', 'รหัส ' + newItem.id + ' ' + pickedTown, 'บันทึกลงฐานข้อมูลและแจ้งเตือนเรียลไทม์เรียบร้อย');
+    }
+
+    // Tracking Lookup supporting all 4 statuses
+    function quickTrack(code) {
+      document.getElementById('track-code-input').value = code;
+      trackReportStatus(false);
+    }
+
+    function trackReportStatus(shouldScroll = false) {
+      const code = document.getElementById('track-code-input').value.trim();
+      const found = incidents.find(i => i.id.toLowerCase() === code.toLowerCase()) || incidents[0];
+      const resultCard = document.getElementById('track-result-card');
+
+      if (shouldScroll) {
+        document.getElementById('track-section').scrollIntoView({ behavior: 'smooth' });
+      }
+
+      const isCancelled = found.status === 'ยกเลิกข้อมูล';
+      const step2Done = found.status === 'กำลังดำเนินการ' || found.status === 'ซ่อมแซมเสร็จสิ้น';
+      const step3Done = found.status === 'ซ่อมแซมเสร็จสิ้น';
+
+      let timelineHtml = '';
+      if (isCancelled) {
+        timelineHtml = `
+          <div class="rounded-xl bg-[#F7F2F4] border border-[#E4D1D7] p-4 flex items-start space-x-3 text-[#7D4353]">
+            <i data-lucide="x-circle" class="w-5 h-5 shrink-0 mt-0.5"></i>
+            <div class="text-xs leading-relaxed">
+              <div class="font-semibold text-sm">รายการนี้ถูกปรับสถานะเป็น ยกเลิกข้อมูล</div>
+              <p class="mt-0.5 font-sarabun">เนื่องจากเจ้าหน้าที่ตรวจสอบพบว่าเป็นการแจ้งซ้ำซ้อนหรืออยู่นอกเขตพื้นที่รับผิดชอบของการประปาส่วนภูมิภาคสาขาลพบุรี</p>
+            </div>
+          </div>
+        `;
+      } else {
+        timelineHtml = `
+          <div class="grid grid-cols-3 gap-3 text-center pt-2">
+            <div class="flex flex-col items-center">
+              <div class="w-10 h-10 rounded-full bg-water-600 text-white flex items-center justify-center shadow-xs">
+                <i data-lucide="check" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-ink-primary mt-2">1. รอรับเรื่อง</span>
+              <span class="text-[11px] text-ink-muted font-sarabun">บันทึกพิกัดเข้าระบบแล้ว</span>
+            </div>
+
+            <div class="flex flex-col items-center ${step2Done ? '' : 'opacity-45'}">
+              <div class="w-10 h-10 rounded-full ${found.status === 'กำลังดำเนินการ' ? 'bg-[#9A5B13] text-white' : (step3Done ? 'bg-water-600 text-white' : 'bg-water-100 text-ink-muted')} flex items-center justify-center shadow-xs">
+                <i data-lucide="wrench" class="w-4 h-4"></i>
+              </div>
+              <span class="text-xs font-semibold text-ink-primary mt-2">2. กำลังดำเนินการ</span>
+              <span class="text-[11px] text-ink-muted font-sarabun">ทีมช่างเข้าพื้นที่ซ่อมแซม</span>
+            </div>
+
+            <div class="flex flex-col items-center ${step3Done ? '' : 'opacity-45'}">
+              <div class="w-10 h-10 rounded-full ${step3Done ? 'bg-[#11695E] text-white' : 'bg-water-100 text-ink-muted'} flex items-center justify-center shadow-xs">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-ink-primary mt-2">3. ซ่อมแซมเสร็จสิ้น</span>
+              <span class="text-[11px] text-ink-muted font-sarabun">เปิดจ่ายน้ำคืนสู่ภาวะปกติ</span>
+            </div>
+          </div>
+        `;
+      }
+
+      const repairDetailsHtml = (found.repairNote || found.afterImg) ? `
+        <div class="bg-white rounded-xl p-4 border border-line-soft space-y-3">
+          ${found.repairNote ? `
+            <div class="text-xs">
+              <div class="font-semibold text-water-700 flex items-center space-x-1.5">
+                <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+                <span>บันทึกการซ่อมของช่าง${found.updatedByUsername ? ' (' + found.updatedByUsername + ')' : ''}</span>
+              </div>
+              <p class="text-ink-secondary font-sarabun mt-1">${found.repairNote}</p>
+            </div>
+          ` : ''}
+          ${found.afterImg ? `
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <span class="text-[11px] font-medium text-ink-muted block mb-1">ภาพก่อนซ่อม</span>
+                <img src="${found.img}" alt="ภาพก่อนซ่อม" class="w-full h-28 object-cover rounded-lg border border-line-soft">
+              </div>
+              <div>
+                <span class="text-[11px] font-medium text-[#11695E] block mb-1">ภาพหลังซ่อมเสร็จสิ้น</span>
+                <img src="${found.afterImg}" alt="ภาพหลังซ่อม" class="w-full h-28 object-cover rounded-lg border border-[#BBE5DF]">
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      ` : '';
+
+      resultCard.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between border-b border-line-soft pb-4 gap-3">
+          <div>
+            <span class="text-xs text-ink-muted font-mono">รหัสการแจ้งเรื่อง <strong class="text-water-700 text-sm ml-1">${found.id}</strong></span>
+            <h4 class="text-lg font-bold text-ink-primary mt-1">${found.landmark}</h4>
+            <p class="text-xs text-ink-secondary mt-0.5">${found.subdistrict} อำเภอเมืองลพบุรี</p>
+            ${found.description ? `<p class="text-xs text-ink-muted font-sarabun mt-1">${found.description}</p>` : ''}
+          </div>
+          <span class="px-3.5 py-1.5 rounded-full text-xs font-semibold border ${getStatusBadgeClass(found.status)}">
+            สถานะ: ${found.status}
+          </span>
+        </div>
+
+        ${timelineHtml}
+        ${repairDetailsHtml}
+
+        <div class="bg-white rounded-xl p-4 border border-line-soft flex flex-wrap items-center justify-between text-xs text-ink-secondary gap-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>เวลาที่แจ้ง: <strong class="text-ink-primary">${found.time}</strong></span>
+            <span class="text-line-medium">|</span>
+            <span>ความรุนแรง: <strong class="text-ink-primary">${found.severity}</strong></span>
+          </div>
+          <span class="text-water-700 font-medium">การประปาส่วนภูมิภาคสาขาลพบุรี</span>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    // Announcements Rendering & Creation
+    function renderAnnouncements() {
+      const grid = document.getElementById('announcements-grid');
+      document.getElementById('announcement-count-label').innerText = 'แสดงทั้งหมด ' + announcements.length + ' ประกาศ';
+
+      grid.innerHTML = announcements.map(item => `
+        <article class="group bg-white rounded-2xl border border-line-soft shadow-civic hover:shadow-civic-hover overflow-hidden transition-all flex flex-col">
+          <div class="h-44 overflow-hidden relative bg-water-100">
+            <img src="${item.img}" alt="${item.title}" class="w-full h-full object-cover photo-toned group-hover:scale-105">
+            <div class="absolute inset-0 photo-wash"></div>
+            <span class="absolute top-3 left-3 bg-white/95 text-water-700 border border-line-soft text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+              ${item.category}
+            </span>
+            ${item.subdistrict ? `
+              <span class="absolute bottom-3 left-3 bg-water-900/80 text-white text-[10px] font-medium px-2.5 py-0.5 rounded-full">
+                ${item.subdistrict}
+              </span>
+            ` : ''}
+          </div>
+          <div class="p-5 flex-1 flex flex-col space-y-2">
+            <span class="text-[11px] text-ink-muted">${item.date}</span>
+            <h4 class="font-semibold text-ink-primary text-base leading-snug">${item.title}</h4>
+            <p class="text-xs text-ink-secondary font-sarabun leading-relaxed flex-1">${item.desc}</p>
+            ${item.outageStartText ? `
+              <div class="pt-2 mt-1 border-t border-line-soft text-[11px] text-water-700 font-medium">
+                ช่วงหยุดจ่ายน้ำ: ${item.outageStartText}${item.outageEndText ? ' - ' + item.outageEndText : ''}
+              </div>
+            ` : ''}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function openAnnouncementModal() {
+      if (!staffToken) {
+        openLoginModal();
+        return;
+      }
+      document.getElementById('announcement-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeAnnouncementModal() {
+      document.getElementById('announcement-modal').classList.add('hidden');
+    }
+
+    async function handleAddAnnouncement(e) {
+      e.preventDefault();
+      const category = document.getElementById('ann-category').value;
+      const subdistrict = document.getElementById('ann-subdistrict').value;
+      const title = document.getElementById('ann-title').value.trim();
+      const desc = document.getElementById('ann-desc').value.trim();
+      const outageStart = document.getElementById('ann-outage-start').value || null;
+      const outageEnd = document.getElementById('ann-outage-end').value || null;
+
+      let createdAnn = null;
+      if (USE_BACKEND) {
+        try {
+          const res = await fetch('/api/announcements', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ category, subdistrict, title, desc, outageStart, outageEnd })
+          });
+          if (res.status === 401) {
+            closeAnnouncementModal();
+            openLoginModal();
+            return;
+          }
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.data) createdAnn = json.data;
+          }
+        } catch (_) {}
+      }
+
+      if (!createdAnn) {
+        createdAnn = {
+          date: 'วันนี้',
+          category,
+          subdistrict,
+          title,
+          desc,
+          outageStart,
+          outageEnd,
+          img: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?auto=format&fit=crop&w=600&q=80'
+        };
+      }
+
+      announcements.unshift(createdAnn);
+      saveState();
+      renderAnnouncements();
+      closeAnnouncementModal();
+      document.getElementById('ann-title').value = '';
+      document.getElementById('ann-desc').value = '';
+      document.getElementById('ann-outage-start').value = '';
+      document.getElementById('ann-outage-end').value = '';
+      showToast('เผยแพร่ประกาศเรียบร้อย', title, 'ประกาศแสดงผลในหน้ามุมมองประชาชนทันที');
+    }
+
+    // Admin Filtering & Table Rendering
+    function setAdminFilter(status, btn) {
+      activeAdminFilter = status;
+      document.querySelectorAll('.filter-pill').forEach(el => {
+        el.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-water-50 text-ink-secondary hover:bg-water-100 transition-colors';
+      });
+      btn.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-water-600 text-white transition-colors';
+      renderIncidentTable();
+    }
+
+    function renderIncidentTable() {
+      const tbody = document.getElementById('incident-tbody');
+      const query = (document.getElementById('admin-search')?.value || '').trim().toLowerCase();
+
+      const filtered = incidents.filter(item => {
+        const matchStatus = activeAdminFilter === 'ทั้งหมด' || item.status === activeAdminFilter;
+        const matchQuery = !query ||
+          item.id.toLowerCase().includes(query) ||
+          item.subdistrict.toLowerCase().includes(query) ||
+          item.landmark.toLowerCase().includes(query);
+        return matchStatus && matchQuery;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-ink-muted">ไม่พบรายการที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = '';
+      filtered.forEach(item => {
+        const sevColor = getSeverityColor(item.severity);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-water-50/70 transition-colors cursor-pointer';
+        tr.onclick = () => openDetailModal(item);
+
+        tr.innerHTML = `
+          <td class="py-3 px-3.5 font-mono font-semibold text-water-700 whitespace-nowrap">${item.id}</td>
+          <td class="py-3 px-3.5">
+            <div class="font-semibold text-ink-primary">${item.subdistrict}</div>
+            <div class="text-[11px] text-ink-muted truncate max-w-[200px] font-sarabun">${item.landmark}</div>
+          </td>
+          <td class="py-3 px-3.5 whitespace-nowrap">
+            <span class="inline-flex items-center space-x-1.5 text-xs text-ink-secondary">
+              <span class="w-2 h-2 rounded-full" style="background-color:${sevColor}"></span>
+              <span>${item.severity}</span>
+            </span>
+          </td>
+          <td class="py-3 px-3.5 whitespace-nowrap">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(item.status)}">${item.status}</span>
+          </td>
+          <td class="py-3 px-3.5 text-right whitespace-nowrap">
+            <button class="px-2.5 py-1 rounded-lg bg-water-50 hover:bg-water-100 text-water-700 font-semibold text-[11px] border border-line-soft">
+              จัดการ
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateDashboardCounters() {
+      const total = incidents.length;
+      const pending = incidents.filter(i => i.status === 'รอรับเรื่อง').length;
+      const active = incidents.filter(i => i.status === 'กำลังดำเนินการ').length;
+      const completed = incidents.filter(i => i.status === 'ซ่อมแซมเสร็จสิ้น').length;
+      const cancelled = incidents.filter(i => i.status === 'ยกเลิกข้อมูล').length;
+
+      document.getElementById('stat-total').innerText = total + ' จุด';
+      document.getElementById('stat-pending').innerText = pending + ' จุด';
+      document.getElementById('stat-active').innerText = active + ' จุด';
+      document.getElementById('stat-completed').innerText = completed + ' จุด';
+      document.getElementById('stat-cancelled').innerText = cancelled + ' จุด';
+      document.getElementById('nav-pending-badge').innerText = pending;
+    }
+
+    // Detail Modal Actions
+    function openDetailModal(item) {
+      selectedIncident = item;
+      document.getElementById('modal-code').innerText = item.id;
+      document.getElementById('modal-title').innerText = item.subdistrict + ' · ' + item.landmark;
+      document.getElementById('modal-subdistrict').innerText = item.subdistrict;
+      document.getElementById('modal-landmark').innerText = item.landmark;
+      document.getElementById('modal-coords').innerText = item.lat.toFixed(5) + ', ' + item.lng.toFixed(5);
+      document.getElementById('modal-phone').innerText = item.phone;
+      document.getElementById('modal-img').src = item.img;
+      document.getElementById('modal-severity-badge').innerText = item.severity;
+      document.getElementById('modal-nav-link').href = 'https://www.google.com/maps?q=' + item.lat.toFixed(5) + ',' + item.lng.toFixed(5);
+
+      const descWrap = document.getElementById('modal-desc-wrap');
+      if (item.description) {
+        document.getElementById('modal-description').innerText = item.description;
+        descWrap.classList.remove('hidden');
+      } else {
+        descWrap.classList.add('hidden');
+      }
+
+      document.getElementById('modal-repair-note').value = item.repairNote || '';
+      const afterUrl = item.afterImg || '';
+      document.getElementById('modal-after-img-url').value = afterUrl;
+      const afterWrap = document.getElementById('modal-after-preview-wrap');
+      if (afterUrl) {
+        document.getElementById('modal-after-preview').src = afterUrl;
+        document.getElementById('modal-after-label').innerText = 'แนบภาพหลังซ่อมแล้ว';
+        afterWrap.classList.remove('hidden');
+        afterWrap.classList.add('flex');
+      } else {
+        afterWrap.classList.add('hidden');
+        afterWrap.classList.remove('flex');
+      }
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function clearAfterPhoto() {
+      document.getElementById('modal-after-img-url').value = '';
+      const wrap = document.getElementById('modal-after-preview-wrap');
+      wrap.classList.add('hidden');
+      wrap.classList.remove('flex');
+    }
+
+    async function handleAfterPhotoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const wrap = document.getElementById('modal-after-preview-wrap');
+      const preview = document.getElementById('modal-after-preview');
+      const label = document.getElementById('modal-after-label');
+
+      if (USE_BACKEND) {
+        try {
+          const formData = new FormData();
+          formData.append('photo', file);
+          label.innerText = 'กำลังอัปโหลดภาพหลังซ่อม...';
+          wrap.classList.remove('hidden');
+          wrap.classList.add('flex');
+          const res = await fetch('/api/upload', { method: 'POST', body: formData });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.url) {
+              document.getElementById('modal-after-img-url').value = json.url;
+              preview.src = json.url;
+              label.innerText = 'อัปโหลดภาพหลังซ่อมสำเร็จ: ' + file.name;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('modal-after-img-url').value = e.target.result;
+        preview.src = e.target.result;
+        label.innerText = 'ภาพหลังซ่อม: ' + file.name;
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+    }
+
+    async function updateIncidentStatus(newStatus) {
+      if (!selectedIncident) return;
+      const repairNote = document.getElementById('modal-repair-note').value.trim();
+      const afterImg = document.getElementById('modal-after-img-url').value.trim();
+
+      if (USE_BACKEND) {
+        try {
+          const res = await fetch('/api/incidents/' + encodeURIComponent(selectedIncident.id) + '/status', {
+            method: 'PATCH',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ status: newStatus, repairNote, afterImg })
+          });
+          if (res.status === 401) {
+            closeDetailModal();
+            openLoginModal();
+            return;
+          }
+          if (res.ok) {
+            const json = await res.json();
+            if (json.ok && json.data) {
+              Object.assign(selectedIncident, json.data);
+            }
+          }
+        } catch (_) {}
+      }
+      selectedIncident.status = newStatus;
+      selectedIncident.repairNote = repairNote;
+      selectedIncident.afterImg = afterImg;
+      saveState();
+      renderIncidentTable();
+      updateDashboardCounters();
+      renderAdminMarkers();
+      trackReportStatus(false);
+      showToast('อัปเดตสถานะงานซ่อมแล้ว', 'รหัส ' + selectedIncident.id + ' เปลี่ยนสถานะเป็น ' + newStatus, 'ระบบบันทึกข้อมูลลงฐานข้อมูลเรียบร้อย');
+      closeDetailModal();
+    }
+
+    // Toast Helper
+    function showToast(label, msg, subtext) {
+      const toast = document.getElementById('notification-toast');
+      document.getElementById('toast-label').innerText = label;
+      document.getElementById('toast-message').innerText = msg;
+      document.getElementById('toast-subtext').innerText = subtext;
+      toast.classList.remove('hidden');
+      lucide.createIcons();
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 5000);
+    }
+
+    function hideToast() {
+      document.getElementById('notification-toast').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
